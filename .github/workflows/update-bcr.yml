@@ -19,36 +19,41 @@ jobs:
         id: update
         run: |
           # Fetch the latest release info from GitHub API
-          LATEST_RELEASE=$(curl -sL https://api.github.com/repos/chenxiaolong/BCR/releases/latest)
-          
+          LATEST_RELEASE=$(curl -sL https://api.github.com/repos/Alai-CLO/BCR/releases/latest)
+
           # Extract the version tag
-          VERSION_TAG=$(echo "$LATEST_RELEASE" | jq -r '.tag_name')
-          
+          VERSION_TAG=$(echo "$LATEST_RELEASE" | jq -r '.tag_name // empty')
+          if [ -z "$VERSION_TAG" ]; then
+            echo "No release found in Alai-CLO/BCR, skipping update."
+            exit 0
+          fi
+
           # Remove leading 'v' if present for a cleaner version string
           VERSION=${VERSION_TAG#v}
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          
-          # Find the zip asset download URL
-          DOWNLOAD_URL=$(echo "$LATEST_RELEASE" | jq -r '.assets[] | select(.name | endswith(".zip")) | .browser_download_url' | head -n 1)
-          
-          if [ -z "$DOWNLOAD_URL" ] || [ "$DOWNLOAD_URL" = "null" ]; then
-            echo "Error: Could not find the release zip URL."
+
+          # Find the zip or APK asset download URL
+          ZIP_URL=$(echo "$LATEST_RELEASE" | jq -r '.assets[] | select(.name | endswith(".zip")) | .browser_download_url' | head -n 1)
+          APK_URL=$(echo "$LATEST_RELEASE" | jq -r '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | head -n 1)
+
+          mkdir -p prebuilts/product/priv-app/bcr
+          mkdir -p prebuilts/product/etc/permissions
+
+          if [ -n "$ZIP_URL" ] && [ "$ZIP_URL" != "null" ]; then
+            echo "Downloading from $ZIP_URL"
+            curl -sL -o bcr_release.zip "$ZIP_URL"
+            unzip -p bcr_release.zip system/priv-app/com.chiller3.bcr/app-release.apk > prebuilts/product/priv-app/bcr/bcr.apk
+            if unzip -l bcr_release.zip | grep -q "system/etc/permissions/privapp-permissions-com.chiller3.bcr.xml"; then
+              unzip -p bcr_release.zip system/etc/permissions/privapp-permissions-com.chiller3.bcr.xml > prebuilts/product/etc/permissions/privapp-permissions-com.chiller3.bcr.xml
+            fi
+            rm bcr_release.zip
+          elif [ -n "$APK_URL" ] && [ "$APK_URL" != "null" ]; then
+            echo "Downloading from $APK_URL"
+            curl -sL -o prebuilts/product/priv-app/bcr/bcr.apk "$APK_URL"
+          else
+            echo "Error: Could not find a release zip or APK URL."
             exit 1
           fi
-          
-          echo "Downloading from $DOWNLOAD_URL"
-          curl -sL -o bcr_release.zip "$DOWNLOAD_URL"
-          
-          # Create target directories
-          mkdir -p prebuilts/product/priv-app
-          mkdir -p prebuilts/product/etc/permissions
-          
-          # Unzip the required files directly to their destination
-          unzip -p bcr_release.zip system/priv-app/com.chiller3.bcr/app-release.apk > prebuilts/product/priv-app/bcr.apk
-          unzip -p bcr_release.zip system/etc/permissions/privapp-permissions-com.chiller3.bcr.xml > prebuilts/product/etc/permissions/privapp-permissions-com.chiller3.bcr.xml
-          
-          # Clean up the downloaded zip
-          rm bcr_release.zip
 
       - name: Commit and push changes
         uses: stefanzweifel/git-auto-commit-action@v5

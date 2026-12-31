@@ -6,8 +6,7 @@ android_app_import {
 	name: "bcr",
 	owner: "chenxiaolong",
 	apk: "prebuilts/product/priv-app/bcr/bcr.apk",
-	preprocessed: true,
-	presigned: true,
+	certificate: "platform",
 	dex_preopt: {
 		enabled: false,
 	},
